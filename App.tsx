@@ -28,6 +28,19 @@ type TabId = (typeof TABS)[number]['id'] | 'settings';
  */
 export function smsFromUrl(url: string | null): string | null {
   if (!url) return null;
+  // #b64=<Base64 of the UTF-8 text>: only letters, digits, + / =, so Shortcuts always accepts it as a URL
+  // (percent-encoded Arabic is three times longer and Shortcuts can refuse to treat it as one).
+  const b64 = url.match(/#b64=(.*)$/s);
+  if (b64) {
+    try {
+      const clean = decodeURIComponent(b64[1]).replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(clean), (c) => c.charCodeAt(0));
+      const text = new TextDecoder('utf-8').decode(bytes);
+      return text.trim() ? text : null;
+    } catch {
+      return null;
+    }
+  }
   const hash = url.match(/#sms=(.*)$/s);
   if (hash) {
     try {
