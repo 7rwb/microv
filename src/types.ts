@@ -14,6 +14,7 @@ export interface Txn {
   category: CategoryId;
   source: 'sms' | 'manual';
   raw?: string;
+  seenAt?: string; // when the SMS was handed to the app (date is the time printed in the SMS)
   account?: string; // masked account number from the SMS
   note?: string;
 }
@@ -54,6 +55,8 @@ export interface AppState {
   /** Emergency fund held with father before the app started counting monthly deposits. */
   fatherOpening: number;
   fx: Record<Currency, number>; // to AED
+  /** Messages already handled (text -> when first seen), so re-reading the inbox never double counts. */
+  seenSms: Record<string, string>;
   /** Invest calculator: monthly amount (null = follow the Investments budget) and how many picks share each slice. */
   invest: { amount: number | null; etfs: number; longStocks: number; shortStocks: number };
 }

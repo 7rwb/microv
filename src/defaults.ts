@@ -13,5 +13,6 @@ export const initialState: AppState = {
   accounts: [],
   fatherOpening: 0,
   invest: { amount: null, etfs: 1, longStocks: 2, shortStocks: 2 },
+  seenSms: {},
   fx: { AED: 1, USD: 3.6725, EUR: 4.0 },
 };

@@ -7,14 +7,14 @@ import { netWorth, totalsByBucket } from './logic';
 import { parseBackup, reducer, smsToAction, splitSmsBatch } from './store';
 import { AppState } from './types';
 
-const feed = (state: AppState, sms: string[]) => {
+const feed = (state: AppState, sms: string[], now = new Date(2026, 11, 2, 9, 0)) => {
   const results: string[] = [];
   for (const m of sms) {
-    const a = smsToAction(state, m, new Date(2026, 11, 2, 9, 0));
+    const a = smsToAction(state, m, now);
     if (typeof a === 'string') results.push(a);
     else {
       state = reducer(state, a);
-      results.push('logged');
+      results.push(a.type === 'seen' ? 'duplicate' : 'logged');
     }
   }
   return { state, results };
@@ -113,6 +113,20 @@ describe('SMS ingestion', () => {
     expect(feed(base, parts).results).toEqual(['logged', 'logged', 'not_a_transaction', 'duplicate']);
     expect(splitSmsBatch(DAY[0])).toEqual([DAY[0]]);
     expect(splitSmsBatch('')).toEqual([]);
+  });
+
+  it('re-reading the same week of messages on later days never double counts', () => {
+    const notice = 'AED 4,958.35 was successfully deposited to your xCube account.';
+    const card = 'عملية دفع ببطاقة الخصم\nالمنتهية بالرقم: 1234\nلدى: XCUBE, Dubai\nالمبلغ: AED 4,958.35\nالتاريخ: 02/12/2026, 08:59\nالرصيد المتوفر: AED 10.00';
+    const inbox = [DAY[0], card, notice];
+    let state = base;
+    for (let day = 2; day <= 8; day++) state = feed(state, inbox, new Date(2026, 11, day, 9, 0)).state;
+    expect(state.transactions).toHaveLength(2);
+    expect(totalsByBucket(state.transactions).investments).toBe(4958.35);
+    // the same fixed deposit next month is a new event
+    const next = feed(state, [notice], new Date(2027, 0, 2, 9, 0));
+    expect(next.results).toEqual(['logged']);
+    expect(totalsByBucket(next.state.transactions).investments).toBe(9916.7);
   });
 
   it('learns a merchant category from a manual correction, but not from generic names', () => {

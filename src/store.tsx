@@ -15,6 +15,7 @@ const NOTICE = 'Deposit notice';
 
 export type Action =
   | { type: 'load'; state: Partial<AppState> }
+  | { type: 'seen'; text: string; at: string }
   | { type: 'addTxn'; txn: Txn; keepBalance?: boolean; setBalance?: { account: string; balance: number }; newAccount?: Account; replaceId?: string }
   | { type: 'updateTxn'; id: string; patch: Partial<Txn>; learn?: boolean }
   | { type: 'deleteTxn'; id: string }
@@ -26,10 +27,20 @@ export type Action =
   | { type: 'set'; patch: Partial<AppState> }
   | { type: 'reset' };
 
+const DAY_MS = 86_400_000;
+/** The Shortcut re-reads the last 7 days of messages each time, so remember what was handled for 30 days. */
+function remember(seen: Record<string, string>, text: string, at: string): Record<string, string> {
+  const cutoff = new Date(at).getTime() - 30 * DAY_MS;
+  const kept = Object.fromEntries(Object.entries(seen).filter(([, when]) => new Date(when).getTime() >= cutoff));
+  return { ...kept, [text]: kept[text] ?? at };
+}
+
 export function reducer(state: AppState, a: Action): AppState {
   switch (a.type) {
     case 'load':
       return { ...initialState, ...a.state };
+    case 'seen':
+      return { ...state, seenSms: remember(state.seenSms, a.text, a.at) };
     case 'addTxn': {
       let accounts = a.newAccount ? [...state.accounts, a.newAccount] : state.accounts;
       if (a.setBalance) {
@@ -44,7 +55,8 @@ export function reducer(state: AppState, a: Action): AppState {
       const transactions = [a.txn, ...state.transactions.filter((t) => t.id !== a.replaceId)].sort(
         (x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0),
       );
-      return { ...state, accounts, transactions };
+      const seenSms = a.txn.raw ? remember(state.seenSms, a.txn.raw, a.txn.seenAt ?? a.txn.date) : state.seenSms;
+      return { ...state, accounts, transactions, seenSms };
     }
     case 'updateTxn': {
       const old = state.transactions.find((t) => t.id === a.id);
@@ -117,13 +129,16 @@ export function smsToAction(state: AppState, raw: string, now = new Date()): Act
   const date = p.date ?? now.toISOString();
   const ageOk = (t: Txn, ms: number) => Math.abs(new Date(date).getTime() - new Date(t.date).getTime()) < ms;
 
-  // EI messages carry their own timestamp + balance, so identical text is the same event.
-  // Without a timestamp, only treat a repeat inside 5 minutes as the Shortcut double-firing.
-  if (state.transactions.some((t) => t.raw === text && (p.date || ageOk(t, 5 * 60_000)))) return 'duplicate';
+  // The Shortcut hands over the last 7 days of messages every time the app opens, so most are repeats.
+  // Bank messages carry their own timestamp + balance: identical text is always the same event.
+  // Messages without a timestamp (xCube notice) count as a repeat for 8 days, then as a new event.
+  const seenAt = state.seenSms[text];
+  if (seenAt && (p.date || now.getTime() - new Date(seenAt).getTime() < 8 * DAY_MS)) return 'duplicate';
+  const stamp = now.toISOString();
 
   const rate = state.fx[p.currency as keyof AppState['fx']];
   const amount = round2(p.amount * (rate ?? 1));
-  const base = { id: uid(), date, amount, source: 'sms' as const, raw: text };
+  const base = { id: uid(), date, amount, source: 'sms' as const, raw: text, seenAt: stamp };
   const fxNote = p.currency !== 'AED' ? `${p.currency} ${p.amount}${rate ? '' : ' (no FX rate, stored 1:1)'}` : undefined;
 
   // Broker's own "deposited" notice (xCube).
@@ -132,7 +147,7 @@ export function smsToAction(state: AppState, raw: string, now = new Date()): Act
     const viaCard = state.transactions.some(
       (t) => t.category === 'investing' && t.note !== NOTICE && merchantKey(t.merchant).includes(key) && ageOk(t, 86_400_000),
     );
-    if (viaCard) return 'duplicate'; // the bank's card SMS already logged this top-up
+    if (viaCard) return { type: 'seen', text, at: stamp }; // the bank's card SMS already logged this top-up
     return { type: 'addTxn', txn: { ...base, direction: 'debit', merchant: p.merchant, category: 'investing', note: NOTICE } };
   }
 
@@ -210,6 +225,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const action = smsToAction(stateRef.current, raw);
     if (typeof action === 'string') return action;
     dispatch(action);
+    if (action.type === 'seen') {
+      stateRef.current = reducer(stateRef.current, action);
+      return 'duplicate';
+    }
     stateRef.current = reducer(stateRef.current, action); // so a burst of SMS de-duplicates correctly
     return 'logged';
   };
