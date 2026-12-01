@@ -94,6 +94,14 @@ export function parseBackup(text: string): Partial<AppState> | null {
   }
 }
 
+/**
+ * The Shortcut saves every bank SMS to one file, each followed by a line of =====,
+ * and hands the whole file over when MicroV is opened. Split it back into messages.
+ */
+export function splitSmsBatch(text: string): string[] {
+  return text.split(/\s*={5,}\s*/).map((m) => m.trim()).filter(Boolean);
+}
+
 export type IngestResult = 'logged' | 'duplicate' | 'not_a_transaction';
 
 /**
@@ -169,6 +177,8 @@ interface Ctx {
   dispatch: React.Dispatch<Action>;
   ready: boolean;
   ingestSms: (raw: string) => IngestResult;
+  /** Log every message in a batch; returns how many were new transactions. */
+  ingestBatch: (text: string) => { logged: number; total: number };
   newId: () => string;
 }
 const StoreContext = createContext<Ctx | null>(null);
@@ -204,8 +214,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return 'logged';
   };
 
+  const ingestBatch = (text: string) => {
+    const messages = splitSmsBatch(text);
+    return { logged: messages.filter((m) => ingestSms(m) === 'logged').length, total: messages.length };
+  };
+
   return (
-    <StoreContext.Provider value={{ state, dispatch, ready, ingestSms, newId: uid }}>
+    <StoreContext.Provider value={{ state, dispatch, ready, ingestSms, ingestBatch, newId: uid }}>
       {children}
     </StoreContext.Provider>
   );

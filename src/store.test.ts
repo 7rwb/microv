@@ -4,7 +4,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }));
 
 import { initialState } from './defaults';
 import { netWorth, totalsByBucket } from './logic';
-import { parseBackup, reducer, smsToAction } from './store';
+import { parseBackup, reducer, smsToAction, splitSmsBatch } from './store';
 import { AppState } from './types';
 
 const feed = (state: AppState, sms: string[]) => {
@@ -104,6 +104,15 @@ describe('SMS ingestion', () => {
     expect(parseBackup('not json')).toBeNull();
     expect(parseBackup('[1,2]')).toBeNull();
     expect(parseBackup('{"salary":5000}')).toEqual({ salary: 5000 });
+  });
+
+  it('a saved batch of messages splits back into single messages', () => {
+    const batch = `${DAY[0]}\n=====\n${DAY[1]}\n=====\nYour OTP is 123456\n=====\n${DAY[0]}\n=====\n`;
+    const parts = splitSmsBatch(batch);
+    expect(parts).toHaveLength(4);
+    expect(feed(base, parts).results).toEqual(['logged', 'logged', 'not_a_transaction', 'duplicate']);
+    expect(splitSmsBatch(DAY[0])).toEqual([DAY[0]]);
+    expect(splitSmsBatch('')).toEqual([]);
   });
 
   it('learns a merchant category from a manual correction, but not from generic names', () => {

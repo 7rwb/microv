@@ -16,7 +16,7 @@ const LINK =
     : 'microv://sms?text=';
 
 export function Settings() {
-  const { state, dispatch, ingestSms } = useStore();
+  const { state, dispatch, ingestSms, ingestBatch } = useStore();
   const [sms, setSms] = useState('');
   const [result, setResult] = useState('');
   const [day, setDay] = useState(String(state.cycleStartDay));
@@ -52,6 +52,12 @@ export function Settings() {
           title="Log it"
           onPress={() => {
             if (!sms.trim()) return;
+            if (/={5,}/.test(sms)) {
+              const { logged, total } = ingestBatch(sms);
+              setResult(`${logged} of ${total} messages were new transactions.`);
+              setSms('');
+              return;
+            }
             const r = ingestSms(sms);
             setResult(RESULT[r]);
             if (r === 'logged') setSms('');

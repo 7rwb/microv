@@ -44,7 +44,7 @@ export function smsFromUrl(url: string | null): string | null {
 }
 
 function Shell() {
-  const { ready, ingestSms, state, dispatch } = useStore();
+  const { ready, ingestBatch, state, dispatch } = useStore();
   const [tab, setTab] = useState<TabId>('home');
   const [toast, setToast] = useState('');
   const nativeUrl = Linking.useURL();
@@ -79,10 +79,10 @@ function Shell() {
     const text = smsFromUrl(url);
     if (!text) return;
     handled.current = url;
-    const r = ingestSms(text);
+    const { logged } = ingestBatch(text);
     // Drop the message from the address bar so it isn't kept in history or re-read on reload.
     if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
-    setToast(r === 'logged' ? 'Transaction logged' : r === 'duplicate' ? 'Already logged' : 'Message was not a transaction');
+    setToast(logged === 0 ? 'Nothing new' : logged === 1 ? '1 new transaction' : `${logged} new transactions`);
     setTab('home');
     const timer = setTimeout(() => setToast(''), 3000);
     return () => clearTimeout(timer);
