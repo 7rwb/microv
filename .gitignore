@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# private setup and packaged builds
+microv-setup.json
+*.zip
+preview-*.png

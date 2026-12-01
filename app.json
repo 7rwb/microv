@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "microv",
+    "name": "MicroV",
     "slug": "microv",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.microv.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -20,6 +21,8 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "scheme": "microv",
+    "backgroundColor": "#0B0C0F"
   }
 }
