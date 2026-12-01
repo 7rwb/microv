@@ -60,6 +60,8 @@ function Shell() {
   const { ready, ingestBatch, state, dispatch } = useStore();
   const [tab, setTab] = useState<TabId>('home');
   const [toast, setToast] = useState('');
+  /** Shown when a hand-over arrived but produced nothing, so the Shortcut can be fixed without guessing. */
+  const [report, setReport] = useState('');
   const nativeUrl = Linking.useURL();
   const [webUrl, setWebUrl] = useState(() => (Platform.OS === 'web' ? window.location.href : null));
   const url = Platform.OS === 'web' ? webUrl : nativeUrl;
@@ -90,9 +92,26 @@ function Shell() {
       return () => clearTimeout(timer);
     }
     const text = smsFromUrl(url);
-    if (!text) return;
+    if (!text) {
+      const link = url.match(/[#?&%](?:23)?(b64|sms)=(.*)$/s);
+      if (link) {
+        handled.current = url;
+        setReport(
+          link[2]
+            ? `A hand-over link arrived but its text could not be read (${link[2].length} characters, starts "${link[2].slice(0, 40)}").`
+            : 'The Shortcut opened MicroV with an empty hand-over: it found no messages, or the Base64 Encoded bubble is missing from the address.',
+        );
+      }
+      return;
+    }
     handled.current = url;
-    const { logged } = ingestBatch(text);
+    const { logged, duplicates, unread, total, sample } = ingestBatch(text);
+    setReport(
+      logged > 0 || (total > 0 && duplicates === total)
+        ? ''
+        : `Received ${total} message${total === 1 ? '' : 's'} (${text.length} characters): ${duplicates} already logged, ${unread} not recognised as transactions.` +
+          (sample ? ` First unrecognised one starts: "${sample.slice(0, 160)}"` : ''),
+    );
     // Drop the message from the address bar so it isn't kept in history or re-read on reload.
     if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
     setToast(logged === 0 ? 'Nothing new' : logged === 1 ? '1 new transaction' : `${logged} new transactions`);
@@ -113,6 +132,12 @@ function Shell() {
           <Text style={{ color: tab === 'settings' ? C.accent : C.dim, fontSize: 15 }}>{tab === 'settings' ? 'Done' : 'Settings'}</Text>
         </Pressable>
       </View>
+      {report ? (
+        <Pressable onPress={() => setReport('')} style={st.report} accessibilityRole="button">
+          <Text style={{ color: C.text, fontSize: 14, lineHeight: 20 }}>{report}</Text>
+          <Text style={{ color: C.dim, fontSize: 13, marginTop: 6 }}>Tap to hide</Text>
+        </Pressable>
+      ) : null}
       <Active />
       {toast ? <View style={st.toast}><Text style={{ color: C.text, fontSize: 15 }}>{toast}</Text></View> : null}
       <View style={st.tabWrap} pointerEvents="box-none">
@@ -153,6 +178,10 @@ const st = StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 10, paddingBottom: 2, width: '100%', maxWidth: 560, alignSelf: 'center',
   },
   brand: { color: C.text, fontSize: 17, fontWeight: '700', letterSpacing: 0.3 },
+  report: {
+    marginHorizontal: 16, marginTop: 8, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: C.warn,
+    backgroundColor: C.card, maxWidth: 528, alignSelf: 'center', width: '92%',
+  },
   tabWrap: { position: 'absolute', left: 0, right: 0, bottom: 22, alignItems: 'center' },
   tabBar: {
     flexDirection: 'row', backgroundColor: C.cardHi, borderRadius: 999, padding: 5,

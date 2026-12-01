@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MicroV</title>
+<body style="background:#0B0C0F;color:#8B919E;font:16px system-ui;padding:24px">
+<p>Opening MicroV…</p>
+<script>
+  var base = '/' + location.pathname.split('/')[1] + '/';
+  var m = location.href.match(/(?:%23|[?&])(b64|sms|setup)=(.*)$/);
+  location.replace(base + (m ? '#' + m[1] + '=' + m[2] : ''));
+</script>
+</body>

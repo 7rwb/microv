@@ -193,7 +193,7 @@ interface Ctx {
   ready: boolean;
   ingestSms: (raw: string) => IngestResult;
   /** Log every message in a batch; returns how many were new transactions. */
-  ingestBatch: (text: string) => { logged: number; total: number };
+  ingestBatch: (text: string) => { logged: number; duplicates: number; unread: number; total: number; sample: string };
   newId: () => string;
 }
 const StoreContext = createContext<Ctx | null>(null);
@@ -235,7 +235,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const ingestBatch = (text: string) => {
     const messages = splitSmsBatch(text);
-    return { logged: messages.filter((m) => ingestSms(m) === 'logged').length, total: messages.length };
+    const results = messages.map((m) => ingestSms(m));
+    const count = (r: IngestResult) => results.filter((x) => x === r).length;
+    return {
+      logged: count('logged'), duplicates: count('duplicate'), unread: count('not_a_transaction'),
+      total: messages.length, sample: messages[results.indexOf('not_a_transaction')] ?? '',
+    };
   };
 
   return (
